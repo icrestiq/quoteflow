@@ -373,7 +373,65 @@ app.patch("/api/quotes/:id/status", authMiddleware, async (c) => {
     body.status, sentAt, respondedAt, c.req.param("id"),
   ]);
 
+  // Auto-schedule follow-ups when status becomes "sent"
+  if (body.status === "sent") {
+    const intervals = [3, 7]; // days: 3-day and 7-day follow-ups
+    for (const days of intervals) {
+      db.run("INSERT INTO follow_ups (quote_id, type, sent_at) VALUES (?, 'email', datetime('now', ?))", [
+        c.req.param("id"), `+${days} days`,
+      ]);
+    }
+  }
+
   return c.json({ ok: true, status: body.status });
+});
+
+// --- Follow-ups (protected) ---
+
+app.get("/api/followups", authMiddleware, (c) => {
+  const db = getDb();
+  const followups = db.query(`
+    SELECT f.id, f.quote_id, f.type, f.sent_at, f.responded_at, f.response,
+           c.name as customer_name, q.service_type, q.status as quote_status
+    FROM follow_ups f
+    JOIN quotes q ON q.id = f.quote_id
+    JOIN customers c ON c.id = q.customer_id
+    ORDER BY f.sent_at ASC
+  `).all();
+  return c.json(followups);
+});
+
+app.get("/api/followups/quote/:quoteId", authMiddleware, (c) => {
+  const db = getDb();
+  const followups = db.query(
+    "SELECT id, quote_id, type, sent_at, responded_at, response FROM follow_ups WHERE quote_id = ? ORDER BY sent_at ASC",
+  ).all(c.req.param("quoteId"));
+  return c.json(followups);
+});
+
+app.post("/api/followups", authMiddleware, async (c) => {
+  const body = await c.req.json<{ quoteId: number; type: string; daysFromNow: number }>();
+  if (!body.quoteId || !body.type) {
+    return c.json({ error: "Quote ID and type are required" }, 400);
+  }
+  const db = getDb();
+  const days = body.daysFromNow || 1;
+  const result = db.run(
+    "INSERT INTO follow_ups (quote_id, type, sent_at) VALUES (?, ?, datetime('now', ?))",
+    [body.quoteId, body.type, `+${days} days`]
+  );
+  const followup = db.query("SELECT id, quote_id, type, sent_at, responded_at, response FROM follow_ups WHERE id = ?").get(result.lastInsertRowid);
+  return c.json(followup, 201);
+});
+
+app.patch("/api/followups/:id/respond", authMiddleware, async (c) => {
+  const body = await c.req.json<{ response?: string }>();
+  const db = getDb();
+  db.run("UPDATE follow_ups SET responded_at = datetime('now'), response = ? WHERE id = ?", [
+    body.response || "Responded", c.req.param("id"),
+  ]);
+  const followup = db.query("SELECT id, quote_id, type, sent_at, responded_at, response FROM follow_ups WHERE id = ?").get(c.req.param("id"));
+  return c.json(followup);
 });
 
 if (isProd) {
