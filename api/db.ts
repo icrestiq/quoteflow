@@ -58,6 +58,30 @@ function initSchema() {
       FOREIGN KEY (quote_id) REFERENCES quotes(id)
     )
   `);
+
+  d.run(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      business_name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      logo TEXT,
+      onboarding_complete INTEGER NOT NULL DEFAULT 0,
+      email_followups INTEGER NOT NULL DEFAULT 1,
+      sms_followups INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `);
+
+  d.run(`
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      expires_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id)
+    )
+  `);
 }
 
 export default getDb;
