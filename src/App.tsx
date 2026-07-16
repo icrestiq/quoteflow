@@ -11,6 +11,8 @@ import QuoteView from "./components/QuoteView";
 import CustomerList from "./components/CustomerList";
 import CustomerForm from "./components/CustomerForm";
 import CustomerView from "./components/CustomerView";
+import FollowUpList from "./components/FollowUpList";
+import FollowUpSettings from "./components/FollowUpSettings";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 function Router() {
@@ -56,6 +58,10 @@ function Router() {
       return <ProtectedRoute><Onboarding /></ProtectedRoute>;
     case "dashboard":
       return <ProtectedRoute><Dashboard /></ProtectedRoute>;
+    case "followups":
+      return <ProtectedRoute><FollowUpList /></ProtectedRoute>;
+    case "followups/settings":
+      return <ProtectedRoute><FollowUpSettings /></ProtectedRoute>;
     default:
       return <LandingPage />;
   }
