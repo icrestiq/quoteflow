@@ -188,6 +188,111 @@ app.get("/api/stats", authMiddleware, (c) => {
   });
 });
 
+// --- Customers (protected) ---
+
+app.get("/api/customers", authMiddleware, (c) => {
+  const db = getDb();
+  const customers = db.query("SELECT id, name, email, phone, company, created_at FROM customers ORDER BY name").all();
+  return c.json(customers);
+});
+
+app.post("/api/customers", authMiddleware, async (c) => {
+  const body = await c.req.json<{ name: string; email: string; phone: string; company?: string }>();
+  if (!body.name || !body.email || !body.phone) {
+    return c.json({ error: "Name, email, and phone are required" }, 400);
+  }
+  const db = getDb();
+  const result = db.run("INSERT INTO customers (name, email, phone, company) VALUES (?, ?, ?, ?)", [
+    body.name, body.email, body.phone, body.company || null,
+  ]);
+  const customer = db.query("SELECT id, name, email, phone, company, created_at FROM customers WHERE id = ?").get(result.lastInsertRowid);
+  return c.json(customer, 201);
+});
+
+// --- Quotes (protected) ---
+
+app.get("/api/quotes", authMiddleware, (c) => {
+  const db = getDb();
+  const quotes = db.query(`
+    SELECT q.id, q.customer_id, c.name as customer_name, q.service_type, q.line_items,
+           q.labor_hours, q.labor_rate, q.materials_cost, q.notes, q.status,
+           q.created_at, q.sent_at, q.responded_at
+    FROM quotes q
+    JOIN customers c ON c.id = q.customer_id
+    ORDER BY q.created_at DESC
+  `).all();
+  return c.json(quotes.map((q: any) => ({
+    ...q,
+    line_items: JSON.parse(q.line_items || "[]"),
+  })));
+});
+
+app.post("/api/quotes", authMiddleware, async (c) => {
+  const body = await c.req.json<{
+    customerId: number;
+    serviceType: string;
+    lineItems: { description: string; quantity: number; unitPrice: number }[];
+    laborHours: number;
+    laborRate: number;
+    materialsCost: number;
+    notes: string;
+  }>();
+
+  if (!body.customerId || !body.serviceType) {
+    return c.json({ error: "Customer and service type are required" }, 400);
+  }
+
+  const db = getDb();
+  const result = db.run(
+    "INSERT INTO quotes (customer_id, service_type, line_items, labor_hours, labor_rate, materials_cost, notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    [body.customerId, body.serviceType, JSON.stringify(body.lineItems || []), body.laborHours || 0, body.laborRate || 0, body.materialsCost || 0, body.notes || ""]
+  );
+
+  const quote = db.query(`
+    SELECT q.id, q.customer_id, c.name as customer_name, q.service_type, q.line_items,
+           q.labor_hours, q.labor_rate, q.materials_cost, q.notes, q.status,
+           q.created_at, q.sent_at, q.responded_at
+    FROM quotes q
+    JOIN customers c ON c.id = q.customer_id
+    WHERE q.id = ?
+  `).get(result.lastInsertRowid) as any;
+
+  return c.json({ ...quote, line_items: JSON.parse(quote.line_items || "[]") }, 201);
+});
+
+app.get("/api/quotes/:id", authMiddleware, (c) => {
+  const db = getDb();
+  const quote = db.query(`
+    SELECT q.id, q.customer_id, c.name as customer_name, c.email as customer_email, c.phone as customer_phone,
+           q.service_type, q.line_items, q.labor_hours, q.labor_rate, q.materials_cost,
+           q.notes, q.status, q.created_at, q.sent_at, q.responded_at
+    FROM quotes q
+    JOIN customers c ON c.id = q.customer_id
+    WHERE q.id = ?
+  `).get(c.req.param("id")) as any;
+
+  if (!quote) return c.json({ error: "Quote not found" }, 404);
+  return c.json({ ...quote, line_items: JSON.parse(quote.line_items || "[]") });
+});
+
+app.patch("/api/quotes/:id/status", authMiddleware, async (c) => {
+  const body = await c.req.json<{ status: string }>();
+  if (!["draft", "sent", "accepted", "declined"].includes(body.status)) {
+    return c.json({ error: "Invalid status" }, 400);
+  }
+
+  const db = getDb();
+  const now = new Date().toISOString();
+  const sentAt = body.status === "sent" ? now : null;
+  const respondedAt = ["accepted", "declined"].includes(body.status) ? now : null;
+
+  db.run("UPDATE quotes SET status = ?, sent_at = COALESCE(?, sent_at), responded_at = COALESCE(?, responded_at) WHERE id = ?", [
+    body.status, sentAt, respondedAt, c.req.param("id"),
+  ]);
+
+  return c.json({ ok: true, status: body.status });
+});
+
 if (isProd) {
   // Production: serve built static files
   app.use("/*", serveStatic({ root: "./dist" }));
