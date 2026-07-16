@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import Layout from "./Layout";
+import AppLayout from "./AppLayout";
 
 interface Quote {
   id: number;
@@ -42,7 +42,7 @@ export default function QuoteList() {
   }
 
   return (
-    <Layout>
+    <AppLayout>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
           <div>
@@ -105,6 +105,6 @@ export default function QuoteList() {
           </div>
         )}
       </div>
-    </Layout>
+    </AppLayout>
   );
 }

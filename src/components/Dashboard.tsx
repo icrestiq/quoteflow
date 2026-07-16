@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
-import { useAuth } from "../context/AuthContext";
-import Layout from "./Layout";
+import AppLayout from "./AppLayout";
 
 interface Stats {
   totalQuotes: number;
@@ -24,9 +23,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default function Dashboard() {
-  const { user, logout } = useAuth();
   const [stats, setStats] = useState<Stats | null>(null);
-  const [subscription, setSubscription] = useState<any>(null);
 
   useEffect(() => {
     const token = localStorage.getItem("quoteflow_token");
@@ -34,46 +31,28 @@ export default function Dashboard() {
       .then((r) => r.json())
       .then(setStats)
       .catch(() => {});
-    fetch("/api/stripe/subscription", { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => r.json())
-      .then((d) => setSubscription(d.subscription))
-      .catch(() => {});
   }, []);
 
   if (!stats) {
     return (
-      <Layout>
+      <AppLayout>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 text-center">
           <div className="animate-spin w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full mx-auto" />
         </div>
-      </Layout>
+      </AppLayout>
     );
   }
 
   const maxWeekCount = Math.max(1, ...stats.weeklyActivity.map((w) => w.count));
 
   return (
-    <Layout>
+    <AppLayout>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-            <p className="text-sm text-gray-500">
-              Welcome back, {user?.businessName}
-              {subscription ? (
-                <span className={`ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                  subscription.status === "active" ? "bg-green-100 text-green-700" : "bg-yellow-100 text-yellow-700"
-                }`}>
-                  {subscription.plan_name}
-                  {subscription.status !== "active" && ` (${subscription.status})`}
-                </span>
-              ) : (
-                <a href="#subscription" className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-700 hover:bg-indigo-200">
-                  Choose Plan →
-                </a>
-              )}
-            </p>
+            <p className="text-sm text-gray-500">Overview of your quote activity</p>
           </div>
           <div className="flex gap-3">
             <a href="#quotes/new" className="btn-primary text-sm !px-4 !py-2">
@@ -88,9 +67,6 @@ export default function Dashboard() {
               </svg>
               Add Customer
             </a>
-            <button onClick={logout} className="text-sm text-gray-400 hover:text-gray-600 px-3">
-              Log Out
-            </button>
           </div>
         </div>
 
@@ -208,7 +184,7 @@ export default function Dashboard() {
           </a>
         </div>
       </div>
-    </Layout>
+    </AppLayout>
   );
 }
 
