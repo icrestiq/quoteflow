@@ -46,3 +46,40 @@ export interface DashboardStats {
   responseRate: number;
   quotesThisWeek: number;
 }
+
+export interface User {
+  id: number;
+  email: string;
+  businessName: string;
+  phone: string;
+  logo?: string;
+  onboardingComplete: boolean;
+  emailFollowups: boolean;
+  smsFollowups: boolean;
+  createdAt: string;
+}
+
+export interface Session {
+  id: string;
+  userId: number;
+  expiresAt: string;
+}
+
+export interface SignUpInput {
+  email: string;
+  password: string;
+  businessName: string;
+  phone: string;
+}
+
+export interface LoginInput {
+  email: string;
+  password: string;
+}
+
+export interface OnboardingInput {
+  businessName?: string;
+  logo?: string;
+  emailFollowups?: boolean;
+  smsFollowups?: boolean;
+}
