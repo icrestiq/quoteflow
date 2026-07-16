@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import Layout from "./Layout";
+import AppLayout from "./AppLayout";
 
 interface FollowUp {
   id: number;
@@ -45,7 +45,7 @@ export default function FollowUpList() {
   const completed = followups.filter((f) => f.responded_at);
 
   return (
-    <Layout>
+    <AppLayout>
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="flex items-center justify-between mb-8">
           <div>
@@ -125,7 +125,7 @@ export default function FollowUpList() {
           </div>
         )}
       </div>
-    </Layout>
+    </AppLayout>
   );
 }
 
