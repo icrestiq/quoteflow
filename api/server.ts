@@ -10,6 +10,7 @@ import {
   updateUser,
   authMiddleware,
 } from "./auth";
+import { stripe, PLANS, getPlanByPriceId } from "./stripe-helper";
 
 const app = new Hono();
 const isProd = process.env.NODE_ENV === "production";
@@ -432,6 +433,115 @@ app.patch("/api/followups/:id/respond", authMiddleware, async (c) => {
   ]);
   const followup = db.query("SELECT id, quote_id, type, sent_at, responded_at, response FROM follow_ups WHERE id = ?").get(c.req.param("id"));
   return c.json(followup);
+});
+
+// --- Stripe Subscriptions ---
+
+const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_test";
+
+// Create checkout session (protected)
+app.post("/api/stripe/create-checkout", authMiddleware, async (c) => {
+  const authSession = c.get("session");
+  const body = await c.req.json<{ plan: string }>();
+  const plan = PLANS[body.plan];
+  if (!plan) return c.json({ error: "Invalid plan" }, 400);
+
+  const db = getDb();
+  const userId = authSession.user_id;
+
+  // Get or create Stripe customer
+  const customerRow = db.query("SELECT stripe_customer_id FROM subscriptions WHERE user_id = ?").get(userId) as any;
+  let customerId: string;
+
+  if (customerRow?.stripe_customer_id) {
+    customerId = customerRow.stripe_customer_id;
+  } else {
+    const customer = await stripe.customers.create({
+      email: authSession.email,
+      metadata: { userId: String(userId) },
+    });
+    customerId = customer.id;
+  }
+
+  const checkoutSession = await stripe.checkout.sessions.create({
+    customer: customerId,
+    line_items: [{ price: plan.priceId, quantity: 1 }],
+    mode: "subscription",
+    success_url: `${c.req.header("origin") || ""}/#subscription?success=true`,
+    cancel_url: `${c.req.header("origin") || ""}/#subscription`,
+    metadata: { userId: String(userId), plan: body.plan },
+  });
+
+  return c.json({ url: checkoutSession.url });
+});
+
+// Webhook (public — Stripe calls this)
+app.post("/api/stripe/webhook", async (c) => {
+  const signature = c.req.header("stripe-signature");
+  const body = await c.req.text();
+
+  let event: any;
+  try {
+    event = stripe.webhooks.constructEvent(body, signature!, WEBHOOK_SECRET);
+  } catch {
+    return c.json({ error: "Invalid signature" }, 400);
+  }
+
+  const db = getDb();
+
+  if (event.type === "checkout.session.completed") {
+    const session = event.data.object;
+    const userId = Number(session.metadata.userId);
+    const planKey = session.metadata.plan;
+    const plan = PLANS[planKey];
+
+    if (plan && session.subscription) {
+      const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
+      const existing = db.query("SELECT id FROM subscriptions WHERE user_id = ?").get(userId) as any;
+      if (existing) {
+        db.run(
+          "UPDATE subscriptions SET stripe_subscription_id = ?, stripe_price_id = ?, plan_name = ?, status = ?, current_period_end = ? WHERE user_id = ?",
+          [session.subscription, plan.priceId, plan.name, "active",
+           new Date(subscription.current_period_end * 1000).toISOString(), userId]
+        );
+      } else {
+        db.run(
+          "INSERT INTO subscriptions (user_id, stripe_subscription_id, stripe_customer_id, stripe_price_id, plan_name, status, current_period_end) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          [userId, session.subscription, session.customer, plan.priceId, plan.name, "active",
+           new Date(subscription.current_period_end * 1000).toISOString()]
+        );
+      }
+    }
+  }
+
+  if (event.type === "customer.subscription.updated") {
+    const sub = event.data.object;
+    const priceId = sub.items.data[0]?.price?.id;
+    const plan = getPlanByPriceId(priceId);
+    db.run(
+      "UPDATE subscriptions SET status = ?, stripe_price_id = ?, plan_name = ?, current_period_end = ? WHERE stripe_subscription_id = ?",
+      [sub.status, priceId, plan?.name || "Unknown",
+       new Date(sub.current_period_end * 1000).toISOString(), sub.id]
+    );
+  }
+
+  if (event.type === "customer.subscription.deleted") {
+    const sub = event.data.object;
+    db.run("UPDATE subscriptions SET status = 'canceled' WHERE stripe_subscription_id = ?", [sub.id]);
+  }
+
+  return c.json({ received: true });
+});
+
+// Get current subscription (protected)
+app.get("/api/stripe/subscription", authMiddleware, (c) => {
+  const userId = c.get("userId");
+  const db = getDb();
+  const sub = db.query(
+    "SELECT id, stripe_subscription_id, stripe_customer_id, stripe_price_id, plan_name, status, current_period_end, created_at FROM subscriptions WHERE user_id = ?"
+  ).get(userId) as any;
+  if (!sub) return c.json({ subscription: null });
+  return c.json({ subscription: sub });
 });
 
 if (isProd) {
