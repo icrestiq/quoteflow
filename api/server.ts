@@ -173,18 +173,60 @@ app.post("/api/auth/onboarding", authMiddleware, async (c) => {
 // Dashboard stats (protected)
 app.get("/api/stats", authMiddleware, (c) => {
   const db = getDb();
-  const userId = c.get("userId");
+
   const totalQuotes = db.query("SELECT COUNT(*) as count FROM quotes").get() as { count: number };
   const sentQuotes = db.query("SELECT COUNT(*) as count FROM quotes WHERE status = 'sent'").get() as { count: number };
   const acceptedQuotes = db.query("SELECT COUNT(*) as count FROM quotes WHERE status = 'accepted'").get() as { count: number };
+  const declinedQuotes = db.query("SELECT COUNT(*) as count FROM quotes WHERE status = 'declined'").get() as { count: number };
+  const draftQuotes = db.query("SELECT COUNT(*) as count FROM quotes WHERE status = 'draft'").get() as { count: number };
   const totalCustomers = db.query("SELECT COUNT(*) as count FROM customers").get() as { count: number };
+  const quotesThisWeek = db.query(
+    "SELECT COUNT(*) as count FROM quotes WHERE created_at >= datetime('now', '-7 days')"
+  ).get() as { count: number };
+  const customersThisWeek = db.query(
+    "SELECT COUNT(*) as count FROM customers WHERE created_at >= datetime('now', '-7 days')"
+  ).get() as { count: number };
+
+  // Weekly activity for chart (last 6 weeks)
+  const weeklyActivity: { week: string; count: number }[] = [];
+  for (let i = 5; i >= 0; i--) {
+    const row = db.query(
+      `SELECT COUNT(*) as count FROM quotes WHERE created_at >= datetime('now', '-${i * 7 + 7} days') AND created_at < datetime('now', '-${i * 7} days')`
+    ).get() as { count: number };
+    const d = new Date();
+    d.setDate(d.getDate() - i * 7);
+    weeklyActivity.push({
+      week: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      count: row.count,
+    });
+  }
+
+  // Recent quotes (last 10)
+  const recentQuotes = db.query(`
+    SELECT q.id, c.name as customer_name, q.service_type, q.status, q.created_at,
+           q.labor_hours, q.labor_rate, q.materials_cost, q.line_items
+    FROM quotes q
+    JOIN customers c ON c.id = q.customer_id
+    ORDER BY q.created_at DESC LIMIT 10
+  `).all().map((q: any) => {
+    const items = JSON.parse(q.line_items || "[]");
+    const total = items.reduce((s: number, li: any) => s + li.quantity * li.unitPrice, 0)
+      + q.labor_hours * q.labor_rate + q.materials_cost;
+    return { id: q.id, customer_name: q.customer_name, service_type: q.service_type, status: q.status, created_at: q.created_at, total };
+  });
 
   return c.json({
     totalQuotes: totalQuotes.count,
     sentQuotes: sentQuotes.count,
     acceptedQuotes: acceptedQuotes.count,
+    declinedQuotes: declinedQuotes.count,
+    draftQuotes: draftQuotes.count,
     responseRate: sentQuotes.count > 0 ? Math.round((acceptedQuotes.count / sentQuotes.count) * 100) : 0,
     totalCustomers: totalCustomers.count,
+    quotesThisWeek: quotesThisWeek.count,
+    customersThisWeek: customersThisWeek.count,
+    weeklyActivity,
+    recentQuotes,
   });
 });
 
