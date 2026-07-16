@@ -209,6 +209,47 @@ app.post("/api/customers", authMiddleware, async (c) => {
   return c.json(customer, 201);
 });
 
+app.get("/api/customers/:id", authMiddleware, (c) => {
+  const db = getDb();
+  const customer = db.query("SELECT id, name, email, phone, company, created_at FROM customers WHERE id = ?").get(c.req.param("id")) as any;
+  if (!customer) return c.json({ error: "Customer not found" }, 404);
+  const quotes = db.query(`
+    SELECT id, service_type, line_items, labor_hours, labor_rate, materials_cost, status, created_at, sent_at
+    FROM quotes WHERE customer_id = ? ORDER BY created_at DESC
+  `).all(c.req.param("id"));
+  return c.json({
+    ...customer,
+    quotes: (quotes as any[]).map((q: any) => ({ ...q, line_items: JSON.parse(q.line_items || "[]") })),
+  });
+});
+
+app.patch("/api/customers/:id", authMiddleware, async (c) => {
+  const body = await c.req.json<{ name?: string; email?: string; phone?: string; company?: string }>();
+  const db = getDb();
+  const existing = db.query("SELECT id FROM customers WHERE id = ?").get(c.req.param("id"));
+  if (!existing) return c.json({ error: "Customer not found" }, 404);
+  const fields: string[] = [];
+  const values: (string | number)[] = [];
+  if (body.name !== undefined) { fields.push("name = ?"); values.push(body.name); }
+  if (body.email !== undefined) { fields.push("email = ?"); values.push(body.email); }
+  if (body.phone !== undefined) { fields.push("phone = ?"); values.push(body.phone); }
+  if (body.company !== undefined) { fields.push("company = ?"); values.push(body.company); }
+  if (fields.length > 0) {
+    values.push(c.req.param("id") as any);
+    db.run(`UPDATE customers SET ${fields.join(", ")} WHERE id = ?`, values);
+  }
+  const customer = db.query("SELECT id, name, email, phone, company, created_at FROM customers WHERE id = ?").get(c.req.param("id"));
+  return c.json(customer);
+});
+
+app.delete("/api/customers/:id", authMiddleware, (c) => {
+  const db = getDb();
+  const existing = db.query("SELECT id FROM customers WHERE id = ?").get(c.req.param("id"));
+  if (!existing) return c.json({ error: "Customer not found" }, 404);
+  db.run("DELETE FROM customers WHERE id = ?", [c.req.param("id")]);
+  return c.json({ ok: true });
+});
+
 // --- Quotes (protected) ---
 
 app.get("/api/quotes", authMiddleware, (c) => {
