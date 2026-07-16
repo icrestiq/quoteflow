@@ -13,6 +13,7 @@ import CustomerForm from "./components/CustomerForm";
 import CustomerView from "./components/CustomerView";
 import FollowUpList from "./components/FollowUpList";
 import FollowUpSettings from "./components/FollowUpSettings";
+import SubscriptionPricing from "./components/SubscriptionPricing";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 function Router() {
@@ -62,6 +63,8 @@ function Router() {
       return <ProtectedRoute><FollowUpList /></ProtectedRoute>;
     case "followups/settings":
       return <ProtectedRoute><FollowUpSettings /></ProtectedRoute>;
+    case "subscription":
+      return <ProtectedRoute><SubscriptionPricing /></ProtectedRoute>;
     default:
       return <LandingPage />;
   }
