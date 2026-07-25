@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import AppLayout from "./AppLayout";
 
 interface QuoteData {
   id: number;
@@ -55,20 +56,24 @@ export default function QuoteView({ id }: { id: string }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-spin w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full" />
-      </div>
+      <AppLayout>
+        <div className="flex items-center justify-center py-16">
+          <div className="animate-spin w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full" />
+        </div>
+      </AppLayout>
     );
   }
 
   if (!quote) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-center">
-          <p className="text-gray-500">Quote not found.</p>
-          <a href="#quotes" className="text-brand-600 text-sm font-medium mt-2 inline-block">Back to Quotes</a>
+      <AppLayout>
+        <div className="flex items-center justify-center py-16">
+          <div className="text-center">
+            <p className="text-gray-500">Quote not found.</p>
+            <a href="#quotes" className="text-brand-600 text-sm font-medium mt-2 inline-block">Back to Quotes</a>
+          </div>
         </div>
-      </div>
+      </AppLayout>
     );
   }
 
@@ -77,7 +82,7 @@ export default function QuoteView({ id }: { id: string }) {
   const grandTotal = itemsTotal + laborTotal + quote.materials_cost;
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <AppLayout>
       <div className="max-w-3xl mx-auto px-4 py-8">
         <div className="flex items-center gap-4 mb-6">
           <a href="#quotes" className="text-gray-400 hover:text-gray-600">
@@ -164,6 +169,16 @@ export default function QuoteView({ id }: { id: string }) {
             {quote.sent_at && ` · Sent ${new Date(quote.sent_at).toLocaleDateString()}`}
           </p>
           <div className="flex gap-3">
+            <a
+              href={`/api/quotes/${quote.id}/pdf`}
+              className="btn-secondary text-sm !px-4 !py-2 inline-flex items-center"
+              target="_blank"
+            >
+              <svg className="w-4 h-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Download PDF
+            </a>
             <button onClick={() => window.print()} className="btn-secondary text-sm !px-4 !py-2">
               Print
             </button>
@@ -175,6 +190,6 @@ export default function QuoteView({ id }: { id: string }) {
           </div>
         </div>
       </div>
-    </div>
+    </AppLayout>
   );
 }
