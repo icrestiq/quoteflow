@@ -11,6 +11,7 @@ import {
   authMiddleware,
 } from "./auth";
 import { stripe, PLANS, getPlanByPriceId } from "./stripe-helper";
+import { jsPDF } from "jspdf";
 
 const app = new Hono();
 const isProd = process.env.NODE_ENV === "production";
@@ -357,6 +358,184 @@ app.get("/api/quotes/:id", authMiddleware, (c) => {
 
   if (!quote) return c.json({ error: "Quote not found" }, 404);
   return c.json({ ...quote, line_items: JSON.parse(quote.line_items || "[]") });
+});
+
+// Generate PDF for a quote (protected)
+app.get("/api/quotes/:id/pdf", authMiddleware, (c) => {
+  const db = getDb();
+  const quote = db.query(`
+    SELECT q.id, q.customer_id, c.name as customer_name, c.email as customer_email, c.phone as customer_phone,
+           q.service_type, q.line_items, q.labor_hours, q.labor_rate, q.materials_cost,
+           q.notes, q.status, q.created_at, q.sent_at
+    FROM quotes q
+    JOIN customers c ON c.id = q.customer_id
+    WHERE q.id = ?
+  `).get(c.req.param("id")) as any;
+
+  if (!quote) return c.json({ error: "Quote not found" }, 404);
+
+  const lineItems: { description: string; quantity: number; unitPrice: number }[] =
+    JSON.parse(quote.line_items || "[]");
+  const itemsTotal = lineItems.reduce((s, li) => s + li.quantity * li.unitPrice, 0);
+  const laborTotal = quote.labor_hours * quote.labor_rate;
+  const grandTotal = itemsTotal + laborTotal + quote.materials_cost;
+
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const margin = 20;
+  let y = margin;
+
+  // Header
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(22);
+  doc.setTextColor(79, 70, 229); // indigo-600
+  doc.text("QuoteFlow", margin, y);
+  doc.setFontSize(10);
+  doc.setTextColor(100, 100, 100);
+  doc.text("Professional Quote", margin, y + 6);
+  doc.setFontSize(9);
+  doc.setTextColor(150, 150, 150);
+  doc.text(`Generated ${new Date().toLocaleDateString()}`, doc.internal.pageSize.width - margin, y, { align: "right" });
+
+  // Horizontal line
+  y += 12;
+  doc.setDrawColor(220, 220, 220);
+  doc.line(margin, y, doc.internal.pageSize.width - margin, y);
+  y += 8;
+
+  // Quote info box
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
+  doc.setTextColor(30, 30, 30);
+  doc.text(`Quote #${quote.id}`, margin, y);
+  y += 6;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(80, 80, 80);
+  doc.text(`Status: ${quote.status.toUpperCase()}`, margin, y);
+  doc.text(`Date: ${new Date(quote.created_at).toLocaleDateString()}`, margin + 60, y);
+  if (quote.sent_at) {
+    doc.text(`Sent: ${new Date(quote.sent_at).toLocaleDateString()}`, margin + 110, y);
+  }
+  y += 10;
+
+  // Customer section
+  doc.setDrawColor(240, 240, 240);
+  doc.setFillColor(249, 250, 251);
+  doc.roundedRect(margin, y, doc.internal.pageSize.width - 2 * margin, 24, 3, 3, "FD");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(100, 100, 100);
+  doc.text("CUSTOMER", margin + 4, y + 7);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(30, 30, 30);
+  doc.text(quote.customer_name, margin + 4, y + 14);
+  doc.setFontSize(8);
+  doc.setTextColor(100, 100, 100);
+  doc.text(`${quote.customer_email}  •  ${quote.customer_phone}`, margin + 4, y + 19);
+  y += 30;
+
+  // Service type
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(30, 30, 30);
+  doc.text(`Service: ${quote.service_type}`, margin, y);
+  y += 8;
+
+  // Line items table
+  const colX = [margin, margin + 85, margin + 115, margin + 145];
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(120, 120, 120);
+  doc.text("Item", colX[0], y);
+  doc.text("Qty", colX[1], y);
+  doc.text("Price", colX[2], y);
+  doc.text("Total", colX[3], y);
+  y += 2;
+  doc.setDrawColor(200, 200, 200);
+  doc.line(margin, y, doc.internal.pageSize.width - margin, y);
+  y += 5;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  for (const li of lineItems) {
+    doc.setTextColor(30, 30, 30);
+    doc.text(li.description, colX[0], y);
+    doc.text(String(li.quantity), colX[1], y);
+    doc.text(`${li.unitPrice.toFixed(2)}`, colX[2], y);
+    doc.text(`${(li.quantity * li.unitPrice).toFixed(2)}`, colX[3], y);
+    y += 6;
+    if (y > 250) { doc.addPage(); y = margin; }
+  }
+
+  // Totals
+  y += 2;
+  doc.setDrawColor(220, 220, 220);
+  doc.line(margin, y, doc.internal.pageSize.width - margin, y);
+  y += 6;
+
+  if (itemsTotal > 0) {
+    doc.setFontSize(9);
+    doc.setTextColor(100, 100, 100);
+    doc.text("Subtotal", colX[2], y);
+    doc.text(`${itemsTotal.toFixed(2)}`, colX[3], y);
+    y += 5;
+  }
+  if (quote.labor_hours > 0 || quote.labor_rate > 0) {
+    doc.text(`Labor (${quote.labor_hours}hrs × ${quote.labor_rate}/hr)`, colX[2], y);
+    doc.text(`${laborTotal.toFixed(2)}`, colX[3], y);
+    y += 5;
+  }
+  if (quote.materials_cost > 0) {
+    doc.text("Materials", colX[2], y);
+    doc.text(`${quote.materials_cost.toFixed(2)}`, colX[3], y);
+    y += 5;
+  }
+
+  y += 1;
+  doc.setDrawColor(80, 80, 80);
+  doc.setLineWidth(0.5);
+  doc.line(margin, y, doc.internal.pageSize.width - margin, y);
+  doc.setLineWidth(0.2);
+  y += 5;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(30, 30, 30);
+  doc.text("Grand Total", colX[2], y);
+  doc.text(`${grandTotal.toFixed(2)}`, colX[3], y);
+
+  // Notes
+  if (quote.notes) {
+    y += 12;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(100, 100, 100);
+    doc.text("NOTES", margin, y);
+    y += 5;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(60, 60, 60);
+    const lines = doc.splitTextToSize(quote.notes, doc.internal.pageSize.width - 2 * margin);
+    doc.text(lines, margin, y);
+  }
+
+  // Footer
+  const footerY = doc.internal.pageSize.height - 15;
+  doc.setDrawColor(230, 230, 230);
+  doc.line(margin, footerY - 5, doc.internal.pageSize.width - margin, footerY - 5);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7);
+  doc.setTextColor(160, 160, 160);
+  doc.text("QuoteFlow — Professional Quotes in Minutes", margin, footerY);
+  doc.text(`Quote #${quote.id}`, doc.internal.pageSize.width - margin, footerY, { align: "right" });
+
+  const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
+  return new Response(pdfBuffer, {
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="QuoteFlow-Quote-${quote.id}.pdf"`,
+    },
+  });
 });
 
 app.patch("/api/quotes/:id/status", authMiddleware, async (c) => {
