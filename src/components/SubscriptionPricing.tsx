@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import AppLayout from "./AppLayout";
 
 const TOKEN_KEY = "quoteflow_token";
 const getToken = () => localStorage.getItem(TOKEN_KEY);
@@ -83,8 +84,8 @@ export default function SubscriptionPricing() {
   const isActive = subscription?.status === "active";
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-5xl mx-auto">
+    <AppLayout>
+      <div className="max-w-5xl mx-auto px-4 py-8">
         <div className="text-center mb-10">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Choose Your Plan</h1>
           <p className="text-gray-500">Professional quotes, automated follow-ups — pick the plan that fits your business.</p>
@@ -160,6 +161,6 @@ export default function SubscriptionPricing() {
           })}
         </div>
       </div>
-    </div>
+    </AppLayout>
   );
 }

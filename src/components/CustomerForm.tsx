@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import AppLayout from "./AppLayout";
 
 interface Customer {
   id: number;
@@ -56,14 +57,16 @@ export default function CustomerForm({ id }: { id?: string }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-spin w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full" />
-      </div>
+      <AppLayout>
+        <div className="flex items-center justify-center py-16">
+          <div className="animate-spin w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full" />
+        </div>
+      </AppLayout>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <AppLayout>
       <div className="max-w-lg mx-auto px-4 py-8">
         <div className="flex items-center gap-4 mb-6">
           <a href="#customers" className="text-gray-400 hover:text-gray-600">
@@ -107,6 +110,6 @@ export default function CustomerForm({ id }: { id?: string }) {
           </div>
         </form>
       </div>
-    </div>
+    </AppLayout>
   );
 }

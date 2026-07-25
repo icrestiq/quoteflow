@@ -1,5 +1,5 @@
 // QuoteFlow Service Worker — offline support with cache-first strategy
-const CACHE_NAME = "quoteflow-v1";
+const CACHE_NAME = "quoteflow-v2";
 const STATIC_ASSETS = ["/", "/offline.html", "/manifest.json"];
 
 // Install: pre-cache static assets
