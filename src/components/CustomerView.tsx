@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import AppLayout from "./AppLayout";
 
 interface CustomerData {
   id: number;
@@ -42,25 +43,29 @@ export default function CustomerView({ id }: { id: string }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-spin w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full" />
-      </div>
+      <AppLayout>
+        <div className="flex items-center justify-center py-16">
+          <div className="animate-spin w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full" />
+        </div>
+      </AppLayout>
     );
   }
 
   if (!customer) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-center">
-          <p className="text-gray-500">Customer not found.</p>
-          <a href="#customers" className="text-brand-600 text-sm font-medium mt-2 inline-block">Back to Customers</a>
+      <AppLayout>
+        <div className="flex items-center justify-center py-16">
+          <div className="text-center">
+            <p className="text-gray-500">Customer not found.</p>
+            <a href="#customers" className="text-brand-600 text-sm font-medium mt-2 inline-block">Back to Customers</a>
+          </div>
         </div>
-      </div>
+      </AppLayout>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <AppLayout>
       <div className="max-w-4xl mx-auto px-4 py-8">
         <div className="flex items-center gap-4 mb-6">
           <a href="#customers" className="text-gray-400 hover:text-gray-600">
@@ -131,6 +136,6 @@ export default function CustomerView({ id }: { id: string }) {
           )}
         </div>
       </div>
-    </div>
+    </AppLayout>
   );
 }
